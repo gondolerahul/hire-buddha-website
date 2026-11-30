@@ -26,13 +26,24 @@ const pick = <T extends string>(value: string | undefined, allowed: T[], fallbac
 const BACKEND = process.env.NEXT_PUBLIC_HIREBUDDHA_VOICE_WSS
   || (process.env.NODE_ENV === 'production' ? '' : 'ws://localhost:8080');
 const API = BACKEND.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
-const SDK_SRC = '/fluid-buddha.global.js';
+// The widget key from the FluidBuddha console (Websites → hirebuddha.com →
+// Install). The backend then serves HireBuddha's own crawled knowledge, with
+// the key's tier and an Origin check against the domain registered for it.
+const KEY = process.env.NEXT_PUBLIC_FB_KEY || '';
+// The SDK comes from the same FluidBuddha gateway as the backend, so the widget
+// and the server it talks to are always the same release.
+const SDK_SRC = process.env.NEXT_PUBLIC_FB_SDK_SRC || (API ? `${API}/sdk/fluid-buddha.global.js` : '');
 
 type Gate = 'closed' | 'disclosure' | 'checking' | 'offline';
 
 /** True when Pragya's backend answers its liveness probe within 5 seconds. */
+// The production gateway answers only requests that carry a widget key (keyless
+// /chat returns 500), so a production build without one shows Pragya as
+// offline instead of opening a chat that cannot answer.
+const READY = Boolean(API) && (Boolean(KEY) || process.env.NODE_ENV !== 'production');
+
 async function backendUp(): Promise<boolean> {
-  if (!API) return false;
+  if (!READY) return false;
   try {
     const res = await fetch(`${API}/healthz`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
     return res.ok;
@@ -44,6 +55,7 @@ async function backendUp(): Promise<boolean> {
 let sdkPromise: Promise<void> | null = null;
 function loadSdk(): Promise<void> {
   if (window.FluidBuddha) return Promise.resolve();
+  if (!SDK_SRC) return Promise.reject(new Error('Pragya is not configured.'));
   sdkPromise ??= new Promise<void>((resolve, reject) => {
     const el = document.createElement('script');
     el.src = SDK_SRC;
@@ -56,11 +68,11 @@ function loadSdk(): Promise<void> {
 }
 
 // Pragya, HireBuddha's AI assistant, is the framework-agnostic <fluid-buddha>
-// agent from /fluid-buddha.global.js. Nothing loads until a visitor asks for
+// agent from the FluidBuddha gateway (<gateway>/sdk/fluid-buddha.global.js). Nothing loads until a visitor asks for
 // her: any "Talk to Pragya" CTA dispatches a `toggle-pragya` CustomEvent
 // (optionally carrying a { prompt }). The first time, the visitor sees an AI
 // and voice disclosure; then the backend is health-checked, and only if it
-// answers is the 600 KB SDK fetched and the agent opened. Otherwise the
+// answers is the SDK fetched and the agent opened. Otherwise the
 // visitor gets a way to reach the team instead of a dead chat.
 export function FluidBuddha() {
   const router = useRouter();
@@ -87,6 +99,7 @@ export function FluidBuddha() {
     window.__fluidBuddha = window.FluidBuddha.init({
       backend: BACKEND,
       site: 'hirebuddha',
+      ...(KEY ? { key: KEY } : {}),
       accent: '#edab48',
       intelligence: pick(process.env.NEXT_PUBLIC_FB_INTELLIGENCE, INTELLIGENCE, 'advance'),
       design: pick(process.env.NEXT_PUBLIC_FB_DESIGN, DESIGN, 'level1'),

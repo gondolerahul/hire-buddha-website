@@ -1,0 +1,35 @@
+# hirebuddha.com site blocks for FluidBuddha's Caddy (the `edge` container).
+#
+# hirebuddha-deploy copies this file to /opt/edge-sites/hirebuddha.caddy, which
+# the edge mounts at /etc/caddy/sites.d/ and imports at the end of its
+# Caddyfile; then it validates and reloads Caddy. Caddy gets and renews the
+# Let's Encrypt certificates itself, so every name below must already point at
+# the VM (20.219.167.194) in DNS when this file is installed. See
+# docs/deployment/godaddy-dns.md.
+#
+# Security headers (CSP, HSTS, X-Frame-Options, ...) are set by Next.js
+# (next.config.ts), so they travel with the code; Caddy only hides its name.
+
+hirebuddha.com {
+	encode zstd gzip
+	header -Server
+	log {
+		output stdout
+		format json
+	}
+	# Caddy sets X-Forwarded-For to the real client address (it ignores any the
+	# client sends), which the contact form's rate limit relies on.
+	reverse_proxy hirebuddha-web:3000
+}
+
+www.hirebuddha.com {
+	redir https://hirebuddha.com{uri} permanent
+}
+
+# Optional, after app.hirebuddha.com's A record is moved to this VM (see
+# docs/deployment/godaddy-dns.md, step 4): send the old app host to the portal.
+# Uncomment, redeploy with -Edge, and Caddy gets its certificate.
+#
+# app.hirebuddha.com {
+# 	redir https://portal.hirebuddha.com{uri} permanent
+# }

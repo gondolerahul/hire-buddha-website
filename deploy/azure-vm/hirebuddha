@@ -1,0 +1,41 @@
+#!/bin/bash
+# Operator command for hirebuddha.com on the shared FluidBuddha VM.
+# Installed at /usr/local/sbin/hirebuddha by hirebuddha-deploy.
+#
+#   hirebuddha status                 container state, live release, recent releases
+#   hirebuddha logs                   follow the site's logs
+#   hirebuddha compose <args...>      docker compose for the live release
+#   hirebuddha releases               release folders on the VM, newest first
+#   hirebuddha rollback <sha>         redeploy an earlier release that is still on the VM
+#   hirebuddha edge-check             validate FluidBuddha's Caddy config with the site file
+#   hirebuddha stop                   stop the site (Caddy then answers 502 for hirebuddha.com)
+set -euo pipefail
+HB_HOME=/opt/hirebuddha
+REL=$(readlink -f "$HB_HOME/current" 2>/dev/null || true)
+compose() { docker compose --project-name hirebuddha --env-file "$HB_HOME/.env" -f "$REL/docker-compose.yml" "$@"; }
+edge_id() { docker ps -q --filter label=com.docker.compose.project=fluidbuddha --filter label=com.docker.compose.service=edge | head -n1; }
+need_rel() { [ -n "$REL" ] || { echo "No release is live yet."; exit 1; }; }
+
+case "${1:-status}" in
+  status)
+    need_rel
+    echo "Live release: $(basename "$REL")"
+    compose ps
+    echo; echo "Recent releases:"; tail -n 5 "$HB_HOME/releases.log" 2>/dev/null || true
+    echo; docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' | grep -E 'NAME|hirebuddha|fluidbuddha' || true
+    ;;
+  logs) need_rel; shift; exec docker compose --project-name hirebuddha --env-file "$HB_HOME/.env" -f "$REL/docker-compose.yml" logs -f --tail 100 "$@" ;;
+  compose) need_rel; shift; compose "$@" ;;
+  releases) ls -1dt "$HB_HOME"/releases/*/ | xargs -n1 basename ;;
+  rollback)
+    sha=${2:?usage: hirebuddha rollback <full sha>}
+    [ -x "$HB_HOME/releases/$sha/hirebuddha-deploy" ] || { echo "Release $sha is not on the VM. Deploy it with deploy.ps1 -Ref $sha instead."; exit 1; }
+    exec "$HB_HOME/releases/$sha/hirebuddha-deploy" "$sha"
+    ;;
+  edge-check)
+    id=$(edge_id); [ -n "$id" ] || { echo "FluidBuddha's edge is not running."; exit 1; }
+    docker exec "$id" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+    ;;
+  stop) need_rel; compose stop ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
+esac

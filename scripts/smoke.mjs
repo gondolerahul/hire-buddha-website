@@ -52,6 +52,11 @@ for (const p of paths) {
   for (const m of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) {
     if (!ALLOWED_EMAILS.has(m[0].toLowerCase())) fail(p, `unexpected e-mail address ${m[0]}`);
   }
+  // Joining HireBuddha always goes to the portal; the old app host must not appear.
+  if (/app\.hirebuddha\.com|app\.azprod\.hirebuddha\.com/.test(html)) fail(p, 'links to the old app host instead of portal.hirebuddha.com');
+  for (const m of html.matchAll(/href="(https:\/\/portal\.hirebuddha\.com[^"]*)"/g)) {
+    if (!/^https:\/\/portal\.hirebuddha\.com\/(register|login)$/.test(m[1])) fail(p, `unexpected portal link ${m[1]}`);
+  }
   // The hero H1 must be readable without JavaScript.
   const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '';
   if (!h1) fail(p, 'no <h1> in server HTML');
@@ -67,7 +72,7 @@ for (const p of ['/robots.txt', '/favicon.ico', '/apple-icon.png', '/opengraph-i
   const r = await fetch(BASE + p);
   if (r.status !== 200) fail(p, `HTTP ${r.status}`);
 }
-for (const p of ['/fluid-buddha.global.js.map', '/sequences/homepage/manifest.json', '/next.svg']) {
+for (const p of ['/fluid-buddha.global.js', '/fluid-buddha.global.js.map', '/sequences/homepage/manifest.json', '/next.svg']) {
   const r = await fetch(BASE + p);
   if (r.status !== 404) fail(p, `should be gone, got HTTP ${r.status}`);
 }

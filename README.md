@@ -18,7 +18,7 @@ npm run dev                  # http://localhost:3000
 | `npm run build` / `npm start` | Production build and server |
 | `npm run lint` / `npm run typecheck` | ESLint and `tsc --noEmit` |
 | `npm run smoke` | Checks a running build: every route at desktop and phone size, metadata, legal identity, placeholders, e-mail addresses, headers, the lead API and keyboard access. Set `BASE_URL` (default `http://localhost:3100`) and, if Playwright's Chromium isn't installed, `CHROMIUM_PATH` |
-| `npm run sync:agent` | Copies the built Pragya SDK into `public/` (see below) |
+| `.\deploy\azure-vm\deploy.ps1` | Builds the Docker image and deploys it to the Azure VM (see Deploying) |
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, build and the smoke test on every push and pull request.
 
@@ -26,7 +26,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, build and the smoke test o
 
 All are listed in [`.env.example`](.env.example). `NEXT_PUBLIC_*` values are fixed at **build** time.
 
-* **Pragya:** `NEXT_PUBLIC_HIREBUDDHA_VOICE_WSS` (her backend), `NEXT_PUBLIC_FB_INTELLIGENCE`, `NEXT_PUBLIC_FB_DESIGN`. A production build without the backend shows "Pragya is offline" rather than connecting anywhere. Code defaults are `advance` / `level1`; `.env.example` uses `extreme` / `level3`.
+* **Pragya:** `NEXT_PUBLIC_HIREBUDDHA_VOICE_WSS` (the FluidBuddha gateway, `wss://gateway.fluidbuddha.com`), `NEXT_PUBLIC_FB_KEY` (the widget key, required in production), `NEXT_PUBLIC_FB_INTELLIGENCE`, `NEXT_PUBLIC_FB_DESIGN`. A production build without the backend or the key shows "Pragya is offline" rather than a chat that can't answer. Production values live in `deploy/azure-vm/build.env`.
 * **Contact form:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `LEAD_TO` (default `contact@hirebuddha.com`), `LEAD_FROM`, `LEAD_ALLOWED_ORIGINS`. Without SMTP the form tells visitors to write to `contact@` instead of pretending to succeed.
 
 ## Where things live
@@ -40,19 +40,23 @@ All are listed in [`.env.example`](.env.example). `NEXT_PUBLIC_*` values are fix
 | Copy and data | `src/lib/` (`site.ts`, `content.ts`, `icp.ts`, `arcs.ts`) |
 | Security headers (CSP, HSTS, …) | `next.config.ts` |
 
-## Pragya (the fluid-buddha SDK)
+## Pragya (the FluidBuddha agent)
 
-Pragya's runtime is the committed bundle `public/fluid-buddha.global.js`, and the few types the site uses are copied into `src/types/fluid-buddha.ts`, so the site builds without the sibling repo. Nothing loads until a visitor clicks "Talk to Pragya": they see an AI and voice disclosure, the backend's `/healthz` is checked, and only then is the SDK fetched.
-
-To update the bundle: build `../fluid-buddha/fluid-buddha-sdk` (`npm run build` there), then run `npm run sync:agent` here. The script copies the bundle without its source map.
+"Talk to Pragya" embeds FluidBuddha's agent. Nothing loads until a visitor clicks it: they see an AI and voice disclosure, the gateway's `/healthz` is checked, and only then is the SDK fetched from `https://gateway.fluidbuddha.com/sdk/fluid-buddha.global.js`, so it always matches the backend. The few types the site uses are copied into `src/types/fluid-buddha.ts`. Setup, the widget key and troubleshooting: [docs/deployment/pragya-integration.md](docs/deployment/pragya-integration.md).
 
 ## Deploying
 
-The site runs with `npm start` behind Apache on the production VM. After `npm ci && npm run build` with the production environment, restart the Node process. The Apache side, which isn't in this repo, needs:
+The site runs as a Docker container on the **FluidBuddha Azure VM** (`vm-fb-prod-01`), behind FluidBuddha's Caddy, which handles HTTPS. Everything is in [docs/deployment/](docs/deployment/README.md):
 
-- [ ] `ServerTokens Prod` and `ServerSignature Off` (hide the Apache version)
-- [ ] Remove Apache's own `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy` and `Permissions-Policy` headers, or make them match `next.config.ts`, so responses don't carry two different values
-- [ ] Certificates for `www.hirebuddha.com`, redirecting to `https://hirebuddha.com`
-- [ ] Forward `X-Forwarded-For` to Node (the lead form's rate limit keys on it)
-- [ ] Mail (Microsoft 365): MX, SPF, DKIM and DMARC for hirebuddha.com; `contact@`, `rahul@`, `piyush@` and `support@` receive mail; Authenticated SMTP is on for `support@`, whose password goes in `SMTP_PASS`
-- [ ] Re-run `npm run smoke` against the live site (`BASE_URL=https://hirebuddha.com`) after each deploy
+- [README](docs/deployment/README.md): how it fits together, the first launch step by step, routine deploys
+- [fluidbuddha-edge-change.md](docs/deployment/fluidbuddha-edge-change.md): the one-time change in the fluid-buddha repo
+- [godaddy-dns.md](docs/deployment/godaddy-dns.md): DNS records
+- [maintenance.md](docs/deployment/maintenance.md): rollback, logs, content changes, upgrades, incidents, manual steps
+
+Routine deploy, from a clean `main`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\azure-vm\deploy.ps1
+```
+
+Then run `npm run smoke` with `BASE_URL=https://hirebuddha.com`.

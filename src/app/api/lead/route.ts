@@ -29,8 +29,9 @@ function limited(ip: string): boolean {
   return recent.length > RATE.max;
 }
 
-let transport: nodemailer.Transporter | null = null;
-function mailer(): nodemailer.Transporter | null {
+type Transporter = ReturnType<typeof nodemailer.createTransport>;
+let transport: Transporter | null = null;
+function mailer(): Transporter | null {
   const host = process.env.SMTP_HOST;
   if (!host) return null;
   transport ??= nodemailer.createTransport({
