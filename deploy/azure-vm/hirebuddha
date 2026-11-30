@@ -11,7 +11,8 @@
 #   hirebuddha stop                   stop the site (Caddy then answers 502 for hirebuddha.com)
 set -euo pipefail
 HB_HOME=/opt/hirebuddha
-REL=$(readlink -f "$HB_HOME/current" 2>/dev/null || true)
+REL=""
+[ -L "$HB_HOME/current" ] && REL=$(readlink -f "$HB_HOME/current")
 compose() { docker compose --project-name hirebuddha --env-file "$HB_HOME/.env" -f "$REL/docker-compose.yml" "$@"; }
 edge_id() { docker ps -q --filter label=com.docker.compose.project=fluidbuddha --filter label=com.docker.compose.service=edge | head -n1; }
 need_rel() { [ -n "$REL" ] || { echo "No release is live yet."; exit 1; }; }

@@ -103,17 +103,21 @@ $remote = $remote.Replace('__SHA__', $sha).Replace('__EDGE__', $edgeFlag).Replac
 $scriptFile = Join-Path ([IO.Path]::GetTempPath()) "hb-deploy-$sha.sh"
 [IO.File]::WriteAllText($scriptFile, $remote)
 $out = az vm run-command invoke --resource-group $ResourceGroup --name $VmName --command-id RunShellScript `
-  --scripts "@$scriptFile" --query 'value[0].message' -o tsv
+  --scripts "@$scriptFile" --query 'value[0].message' -o tsv | Out-String
 Remove-Item $scriptFile -ErrorAction SilentlyContinue
 Write-Host $out
-if ($out -notmatch 'HB_DEPLOY_EXIT=0 ') {
+if ($out -notmatch 'HB_DEPLOY_EXIT=0\s') {
   throw 'The deploy failed on the VM (see the log above). A failed release rolls back to the previous one by itself.'
 }
 
 Step 'Checking the live site'
 try {
-  $r = Invoke-WebRequest -Uri 'https://hirebuddha.com/robots.txt' -UseBasicParsing -TimeoutSec 20
-  Write-Host "https://hirebuddha.com/robots.txt -> $($r.StatusCode)"
+  $r = Invoke-WebRequest -Uri 'https://hirebuddha.com/' -Method Head -UseBasicParsing -TimeoutSec 20
+  if ($r.Headers['Content-Security-Policy'] -and -not $r.Headers['X-Powered-By']) {
+    Write-Host "https://hirebuddha.com -> $($r.StatusCode), served by this deployment (CSP present)"
+  } else {
+    Write-Warning "https://hirebuddha.com answers $($r.StatusCode) but from the OLD server (no CSP, or X-Powered-By/Apache present). Expected until DNS points at 20.219.167.194 and the edge is set up (-Edge)."
+  }
 } catch {
   Write-Warning "https://hirebuddha.com is not answering from the VM yet ($($_.Exception.Message)). Expected until DNS points at 20.219.167.194 and the edge is set up (-Edge)."
 }

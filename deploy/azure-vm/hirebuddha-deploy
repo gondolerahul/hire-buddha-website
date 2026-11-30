@@ -34,7 +34,8 @@ edge_id() { docker ps -q --filter label=com.docker.compose.project=fluidbuddha -
 
 [ -f "$REL/docker-compose.yml" ] || fail "release folder $REL is incomplete"
 mkdir -p "$HB_HOME" "$EDGE_DIR" /var/log/hirebuddha
-PREV=$(readlink -f "$HB_HOME/current" 2>/dev/null || true)
+PREV=""
+[ -L "$HB_HOME/current" ] && PREV=$(readlink -f "$HB_HOME/current")
 [ "$PREV" = "$REL" ] && PREV=""
 log "Deploying hirebuddha.com $SHA (previous: ${PREV:-none})"
 
