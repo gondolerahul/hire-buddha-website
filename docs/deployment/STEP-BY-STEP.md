@@ -61,6 +61,9 @@ It takes 3–6 minutes.
 
 ✔ **Worked if:** the output contains `Container healthy`, `The edge reaches hirebuddha-web:3000` and `HB_DEPLOY_EXIT=0`. A yellow warning saying hirebuddha.com "answers from the OLD server" is **expected** at this point.
 ✖ **If it fails:** the VM keeps the previous version running. Send the output to Claude, or see [maintenance.md](maintenance.md).
+✖ **If Docker Desktop won't start** (errors mentioning `dockerDesktopLinuxEngine`): add `-CloudBuild`. The image is then built in Azure, and no local Docker is needed.
+
+> ✅ **Done 16 Dec 2026:** `main` (`cd11d39`) is deployed on the VM and healthy, and the edge reaches it. Next is A4.
 
 ### ☐ A4. GoDaddy: point hirebuddha.com at the new server
 

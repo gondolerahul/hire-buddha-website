@@ -10,6 +10,10 @@
     powershell -ExecutionPolicy Bypass -File .\deploy\azure-vm\deploy.ps1
     powershell -ExecutionPolicy Bypass -File .\deploy\azure-vm\deploy.ps1 -Edge
     powershell -ExecutionPolicy Bypass -File .\deploy\azure-vm\deploy.ps1 -Ref <old sha> -SkipBuild
+    powershell -ExecutionPolicy Bypass -File .\deploy\azure-vm\deploy.ps1 -CloudBuild
+
+  -CloudBuild builds the image in Azure instead of local Docker (use it when
+  Docker Desktop isn't running). -SkipBuild needs no Docker at all.
 
   1. Resolves the commit (default HEAD; the working tree must be clean).
   2. Builds the image for linux/amd64 with deploy/azure-vm/build.env as build
@@ -25,6 +29,7 @@ param(
   [string]$Ref = 'HEAD',
   [switch]$Edge,
   [switch]$SkipBuild,
+  [switch]$CloudBuild,
   [switch]$AllowDirty,
   [string]$ResourceGroup = 'rg-fb-prod-core',
   [string]$VmName = 'vm-fb-prod-01',
@@ -51,11 +56,7 @@ $server = "$Registry.azurecr.io"
 $image = "$server/hirebuddha/website:$sha"
 Write-Host "Commit $sha -> $image"
 
-Step 'Signing in to the registry'
-Invoke-Native 'az acr login' { az acr login --name $Registry --only-show-errors }
-
 if (-not $SkipBuild) {
-  Step 'Building the image (linux/amd64)'
   $buildArgs = @()
   foreach ($line in Get-Content "$root\deploy\azure-vm\build.env") {
     if ($line -match '^\s*([A-Z0-9_]+)=(.*)$') { $buildArgs += @('--build-arg', "$($Matches[1])=$($Matches[2].Trim())") }
@@ -63,9 +64,19 @@ if (-not $SkipBuild) {
   if ($sha -ne (git rev-parse HEAD).Trim()) {
     throw "-Ref $Ref is not the checked-out commit. Check it out first, or use -SkipBuild if its image is already in the registry."
   }
-  Invoke-Native 'docker build' { docker build --platform linux/amd64 --pull @buildArgs --build-arg "GIT_SHA=$sha" -t $image . }
-  Step 'Pushing the image'
-  Invoke-Native 'docker push' { docker push $image }
+  if ($CloudBuild) {
+    # Builds in the registry (ACR Tasks) from the local files, minus .dockerignore. No local Docker needed.
+    Step 'Building the image in Azure (ACR Tasks, linux/amd64; 3-5 minutes)'
+    $env:PYTHONIOENCODING = 'utf-8'   # the build log has characters the Windows console code page can't print
+    Invoke-Native 'az acr build' { az acr build --registry $Registry --image "hirebuddha/website:$sha" --platform linux/amd64 @buildArgs --build-arg "GIT_SHA=$sha" --only-show-errors . }
+  } else {
+    Step 'Signing in to the registry'
+    Invoke-Native 'az acr login' { az acr login --name $Registry --only-show-errors }
+    Step 'Building the image (linux/amd64)'
+    Invoke-Native 'docker build' { docker build --platform linux/amd64 --pull @buildArgs --build-arg "GIT_SHA=$sha" -t $image . }
+    Step 'Pushing the image'
+    Invoke-Native 'docker push' { docker push $image }
+  }
 } else {
   Step 'Checking the image is in the registry'
   Invoke-Native 'az acr manifest show' { az acr manifest show-metadata --registry $Registry --name "hirebuddha/website:$sha" --query digest -o tsv --only-show-errors }
