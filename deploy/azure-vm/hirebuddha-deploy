@@ -1,0 +1,119 @@
+#!/bin/bash
+# Deploys one release of hirebuddha.com on the shared FluidBuddha VM. Runs as
+# root, normally through Azure Run Command from deploy/azure-vm/deploy.ps1.
+#
+#   hirebuddha-deploy <sha> [--edge]
+#
+# The release folder /opt/hirebuddha/releases/<sha>/ (this script's folder) has
+# already been copied out of the image's /deploy. This script:
+#   1. renders /opt/hirebuddha/web.env (web.env + SMTP_PASS from Key Vault),
+#   2. starts the container and waits for it to be healthy,
+#   3. rolls back to the previous release by itself if that fails,
+#   4. with --edge, installs hirebuddha.caddy into FluidBuddha's Caddy and
+#      reloads it (validated first; a bad file is never left in place),
+#   5. points /opt/hirebuddha/current at the release and keeps the last 5.
+# It never touches FluidBuddha's containers except to reload the edge's config.
+set -euo pipefail
+
+SHA=${1:?usage: hirebuddha-deploy <sha> [--edge]}
+EDGE=0
+[ "${2:-}" = "--edge" ] && EDGE=1
+[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "not a commit SHA: $SHA" >&2; exit 2; }
+
+HB_HOME=/opt/hirebuddha
+REL=$HB_HOME/releases/$SHA
+EDGE_DIR=/opt/edge-sites
+NETWORK=edge-sites
+# KEY_VAULT, ACR_NAME, ACR_LOGIN_SERVER (written by FluidBuddha's provisioning).
+. /etc/fluidbuddha/host.env
+
+log() { echo "[$(date '+%F %T')] $*"; }
+fail() { log "FAILED: $*"; exit 1; }
+compose() { docker compose --project-name hirebuddha --env-file "$HB_HOME/.env" -f "$1/docker-compose.yml" "${@:2}"; }
+edge_id() { docker ps -q --filter label=com.docker.compose.project=fluidbuddha --filter label=com.docker.compose.service=edge | head -n1; }
+
+[ -f "$REL/docker-compose.yml" ] || fail "release folder $REL is incomplete"
+mkdir -p "$HB_HOME" "$EDGE_DIR" /var/log/hirebuddha
+PREV=""
+[ -L "$HB_HOME/current" ] && PREV=$(readlink -f "$HB_HOME/current")
+[ "$PREV" = "$REL" ] && PREV=""
+log "Deploying hirebuddha.com $SHA (previous: ${PREV:-none})"
+
+# --- 1. The shared network between FluidBuddha's edge and this site --------
+docker network inspect "$NETWORK" > /dev/null 2>&1 || {
+  log "Creating Docker network $NETWORK"
+  docker network create "$NETWORK" > /dev/null
+}
+
+# --- 2. Runtime settings ----------------------------------------------------
+az login --identity --allow-no-subscriptions --output none --only-show-errors || fail "signing in with the VM identity"
+SMTP_PASS=$(az keyvault secret show --vault-name "$KEY_VAULT" --name HB-SMTP-PASS --query value -o tsv 2>/dev/null || true)
+umask 077
+if [ -n "$SMTP_PASS" ]; then
+  { cat "$REL/web.env"; printf '\nSMTP_PASS=%s\n' "$SMTP_PASS"; } > "$HB_HOME/web.env.new"
+else
+  log "Key Vault secret HB-SMTP-PASS not found: the contact form will point visitors to contact@ instead of sending"
+  grep -v '^SMTP_HOST=' "$REL/web.env" > "$HB_HOME/web.env.new"
+fi
+mv "$HB_HOME/web.env.new" "$HB_HOME/web.env"
+umask 022
+
+# --- 3. Start the release, roll back on failure -----------------------------
+az acr login --name "$ACR_NAME" --output none --only-show-errors || fail "signing in to the registry"
+start_release() {
+  echo "HB_IMAGE=$ACR_LOGIN_SERVER/hirebuddha/website:$(basename "$1")" > "$HB_HOME/.env"
+  compose "$1" pull --quiet && compose "$1" up -d --remove-orphans --wait --wait-timeout 180
+}
+if ! start_release "$REL"; then
+  compose "$REL" logs --tail 60 web || true
+  if [ -n "$PREV" ] && [ -d "$PREV" ]; then
+    log "The new release did not become healthy; rolling back to $(basename "$PREV")"
+    start_release "$PREV" || log "Rollback also failed: check 'hirebuddha logs'"
+  fi
+  fail "starting the release"
+fi
+log "Container healthy"
+
+# --- 4. The edge (FluidBuddha's Caddy) --------------------------------------
+EDGE_ID=$(edge_id)
+EDGE_ATTACHED=0
+if [ -n "$EDGE_ID" ] && docker inspect -f '{{json .NetworkSettings.Networks}}' "$EDGE_ID" | grep -q "\"$NETWORK\""; then
+  EDGE_ATTACHED=1
+  if docker exec "$EDGE_ID" wget -qO- http://hirebuddha-web:3000/robots.txt > /dev/null; then
+    log "The edge reaches hirebuddha-web:3000"
+  else
+    fail "the edge cannot reach hirebuddha-web:3000"
+  fi
+else
+  log "NOTE: FluidBuddha's edge is not on the $NETWORK network yet (the one-time FluidBuddha change in docs/deployment/fluidbuddha-edge-change.md is not live). The site runs but receives no traffic."
+fi
+
+if [ "$EDGE" = 1 ]; then
+  [ "$EDGE_ATTACHED" = 1 ] || fail "--edge needs the FluidBuddha edge change first"
+  docker exec "$EDGE_ID" test -d /etc/caddy/sites.d || fail "the edge does not mount $EDGE_DIR at /etc/caddy/sites.d"
+  TARGET=$EDGE_DIR/hirebuddha.caddy
+  [ -f "$TARGET" ] && cp "$TARGET" "$TARGET.bak"
+  cp "$REL/hirebuddha.caddy" "$TARGET"
+  if ! docker exec "$EDGE_ID" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > /tmp/hb-caddy-validate.log 2>&1; then
+    cat /tmp/hb-caddy-validate.log
+    if [ -f "$TARGET.bak" ]; then mv "$TARGET.bak" "$TARGET"; else rm -f "$TARGET"; fi
+    fail "the Caddy configuration did not validate; the previous site file is back in place"
+  fi
+  docker exec "$EDGE_ID" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile || {
+    if [ -f "$TARGET.bak" ]; then mv "$TARGET.bak" "$TARGET"; else rm -f "$TARGET"; fi
+    fail "reloading Caddy"
+  }
+  rm -f "$TARGET.bak"
+  log "Caddy reloaded with hirebuddha.caddy (certificates are requested in the background)"
+fi
+
+# --- 5. Bookkeeping ---------------------------------------------------------
+ln -sfn "$REL" "$HB_HOME/current"
+install -m 0755 "$REL/hirebuddha" /usr/local/sbin/hirebuddha
+echo "$(date -Is) $SHA" >> "$HB_HOME/releases.log"
+# Keep the newest 5 release folders (never the live one).
+ls -1dt "$HB_HOME"/releases/*/ 2>/dev/null | tail -n +6 | while read -r old; do
+  [ "$(readlink -f "$old")" = "$REL" ] || rm -rf "$old"
+done
+docker image prune -af --filter "label=org.opencontainers.image.title=hirebuddha-website" --filter "until=72h" > /dev/null || true
+log "Done: hirebuddha.com $SHA is live on the VM"

@@ -1,5 +1,7 @@
 # Plan: get hirebuddha.com and buddhalab.in ready for connector approvals
 
+> **Update 30 Nov 2026:** the website phases below are done in code (commit `9b33cc1`). The sign-in host is now `portal.hirebuddha.com`. What is still pending, item by item: [connector-approvals-status-2026-11-30.md](connector-approvals-status-2026-11-30.md).
+
 **Date:** 2 November 2026 · **Status:** Plan only. Nothing is built yet. Q1–Q4 are answered (§2). D1–D13 use the defaults shown unless you change them.
 
 **This plan combines four sources:**

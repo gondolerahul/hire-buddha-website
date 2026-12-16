@@ -36,7 +36,9 @@ export const company = {
 } as const;
 
 export const SITE_URL = 'https://hirebuddha.com';
-export const APP_URL = 'https://app.hirebuddha.com';
+// Every "Start free", "Sign up" and "Sign in" link goes to the HireBuddha
+// portal. Change it here only; nothing else in the site names the app's host.
+export const APP_URL = 'https://portal.hirebuddha.com';
 export const SIGNUP_URL = `${APP_URL}/register`;
 export const SIGNIN_URL = `${APP_URL}/login`;
 
@@ -53,6 +55,6 @@ export interface Product {
 }
 
 export const otherProducts: Product[] = [
-  { name: 'fluIDBuddha', tagline: 'An AI-driven, fluid and dynamic user interface system.', url: 'https://fluidbuddha.com', live: false },
+  { name: 'fluIDBuddha', tagline: 'An AI-driven, fluid and dynamic user interface system.', url: 'https://fluidbuddha.com', live: true },
   { name: 'ChantingBuddha', tagline: 'An API platform for accessing our AI models.', url: 'https://chantingbuddha.com', live: true },
 ];

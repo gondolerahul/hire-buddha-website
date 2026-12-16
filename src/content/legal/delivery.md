@@ -6,7 +6,7 @@ HireBuddha is an online software service provided by {{legalName}}. **Nothing is
 
 ## How HireBuddha is delivered
 
-* **Sign-up:** your HireBuddha account is available as soon as you sign up at [app.hirebuddha.com](https://app.hirebuddha.com/register) and confirm your e-mail address.
+* **Sign-up:** your HireBuddha account is available as soon as you sign up at [portal.hirebuddha.com](https://portal.hirebuddha.com/register) and confirm your e-mail address.
 * **Credits and subscriptions:** Credits you buy and subscription plans are added to your account as soon as Razorpay confirms the payment, normally within a few minutes. If they have not appeared within 24 hours, write to us.
 * **Invoices** are available in HireBuddha and are sent to your account's billing e-mail.
 * **Where:** HireBuddha is delivered over the internet and can be used wherever it is lawful to use it.

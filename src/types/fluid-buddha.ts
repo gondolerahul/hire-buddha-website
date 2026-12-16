@@ -1,7 +1,7 @@
 // The parts of the fluid-buddha SDK's public API this site uses, copied from
 // fluid-buddha-sdk/src/core/config.ts and src/ui/FluidBuddhaElement.ts. The
-// runtime comes from the committed /fluid-buddha.global.js (see `npm run
-// sync:agent`), so the site needs only these types and never the sibling repo.
+// runtime is loaded from the FluidBuddha gateway when a visitor opens Pragya,
+// so the site needs only these types and never the sibling repo.
 
 export type IntelligenceLevel = 'basic' | 'high' | 'advance' | 'extreme';
 export type DesignLevel = 'level1' | 'level2' | 'level3';
@@ -16,6 +16,8 @@ export interface FluidBuddhaOptions {
   backend?: string;
   api?: string;
   site?: string;
+  /** Per-website widget key (fbk_…) from the FluidBuddha console's Install tab. */
+  key?: string;
   position?: 'bottom-right' | 'bottom-left';
   accent?: string;
   greeting?: string;

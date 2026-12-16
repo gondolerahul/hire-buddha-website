@@ -3,17 +3,20 @@ import type { NextConfig } from 'next';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
-// Pragya's backend: the WebSocket for voice and its HTTPS twin for the text
-// fallback. Both must be allowed in connect-src.
-const pragyaWss = process.env.NEXT_PUBLIC_HIREBUDDHA_VOICE_WSS || 'wss://api.fluidbuddha.com';
+// Pragya's backend, the FluidBuddha gateway: the WebSocket for voice and its
+// HTTPS twin for the text fallback, the health check and the SDK script. The
+// WebSocket and HTTPS origins go in connect-src, the HTTPS origin in script-src.
+const pragyaWss = process.env.NEXT_PUBLIC_HIREBUDDHA_VOICE_WSS || 'wss://gateway.fluidbuddha.com';
 const pragyaHttps = pragyaWss.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+const pragyaSdk = process.env.NEXT_PUBLIC_FB_SDK_SRC ? new URL(process.env.NEXT_PUBLIC_FB_SDK_SRC).origin : pragyaHttps;
 
 // Every page is statically generated, so nonces are not available; inline
 // scripts (Next's bootstrap and the JSON-LD block) need 'unsafe-inline'. The
-// policy still pins every other source to this origin and Pragya's backend.
+// policy still pins every other source to this origin and Pragya's gateway.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  // blob: is for Pragya's microphone AudioWorklet, which the SDK loads from a Blob URL.
+  `script-src 'self' 'unsafe-inline' blob: ${pragyaSdk}${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
@@ -39,6 +42,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // A self-contained server (.next/standalone/server.js) for the Docker image.
+  output: 'standalone',
   // Pin the workspace root so a stray lockfile in a parent folder is ignored.
   turbopack: { root: path.join(__dirname) },
   outputFileTracingRoot: path.join(__dirname),

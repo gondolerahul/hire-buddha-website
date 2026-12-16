@@ -12,7 +12,9 @@ import s from './legal.module.css';
 // are typed once. Rendered on the server: every word is in the static HTML.
 
 const DIR = path.join(process.cwd(), 'src/content/legal');
-const read = (name: string) => readFileSync(path.join(DIR, `${name}.md`), 'utf8');
+// Normalise line endings: a Windows checkout (core.autocrlf) gives CRLF, which
+// would stop the title line below from matching.
+const read = (name: string) => readFileSync(path.join(DIR, `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
 const values: Record<string, string> = {
   legalName: company.legalName,

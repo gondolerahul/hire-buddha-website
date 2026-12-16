@@ -1,0 +1,54 @@
+diff -ruN a/deploy/azure/Caddyfile b/deploy/azure/Caddyfile
+--- a/deploy/azure/Caddyfile
++++ b/deploy/azure/Caddyfile
+@@ -60,3 +60,9 @@
+ 		}
+ 	}
+ }
++
++# Other sites hosted on this VM, such as hirebuddha.com (hire-buddha-website repo,
++# docs/deployment/fluidbuddha-edge-change.md there). Each one drops a <name>.caddy file into
++# /opt/edge-sites on the host, mounted here read-only, and reaches its container over the
++# edge-sites network; that repo's deploy validates and reloads Caddy. No files, no extra sites.
++import /etc/caddy/sites.d/*.caddy
+diff -ruN a/deploy/azure/docker-compose.yml b/deploy/azure/docker-compose.yml
+--- a/deploy/azure/docker-compose.yml
++++ b/deploy/azure/docker-compose.yml
+@@ -41,6 +41,11 @@
+       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+       - ${FB_HOME:-/opt/fluidbuddha}/data/caddy:/data
+       - ${FB_HOME:-/opt/fluidbuddha}/data/caddy-config:/config
++      # Site files of other sites on this VM (hirebuddha.com), imported at the end of the Caddyfile.
++      - /opt/edge-sites:/etc/caddy/sites.d:ro
++    networks:
++      - default
++      - edge-sites
+     mem_limit: 256m
+     healthcheck:
+       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+@@ -149,3 +154,11 @@
+       - ${FB_HOME:-/opt/fluidbuddha}/turnserver.conf:/etc/coturn/turnserver.conf:ro
+     mem_limit: 256m
+     logging: *logging
++
++networks:
++  default: {}
++  # Shared with other sites on this VM (hirebuddha.com): the edge reaches their containers here.
++  # Created by vm/fluidbuddha-deploy (and by those sites' deploys) if it doesn't exist.
++  edge-sites:
++    name: edge-sites
++    external: true
+diff -ruN a/deploy/azure/vm/fluidbuddha-deploy b/deploy/azure/vm/fluidbuddha-deploy
+--- a/deploy/azure/vm/fluidbuddha-deploy
++++ b/deploy/azure/vm/fluidbuddha-deploy
+@@ -234,6 +234,10 @@
+   if [ -f "$FB_HOME/$f.next" ]; then mv -f "$FB_HOME/$f.next" "$FB_HOME/$f"; fi
+ done
+ 
++# The network and folder that other sites on this VM (hirebuddha.com) use to reach the edge.
++docker network inspect edge-sites > /dev/null 2>&1 || docker network create edge-sites > /dev/null || fail "creating the edge-sites network"
++mkdir -p /opt/edge-sites
++
+ az acr login --name "$ACR_NAME" --output none --only-show-errors || fail "signing in to the registry"
+ compose_in "$REL" pull --quiet || fail "pulling the images"
+ compose_in "$REL" up -d --remove-orphans --wait --wait-timeout 600 || fail "starting the stack"

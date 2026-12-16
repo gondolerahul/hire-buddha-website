@@ -1,0 +1,6 @@
+# Scripts that run on the Linux VM must keep LF line endings.
+deploy/azure-vm/** text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+src/content/** text eol=lf
+docs/deployment/*.patch text eol=lf

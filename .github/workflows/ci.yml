@@ -20,7 +20,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
         env:
-          NEXT_PUBLIC_HIREBUDDHA_VOICE_WSS: wss://api.fluidbuddha.com
+          NEXT_PUBLIC_HIREBUDDHA_VOICE_WSS: wss://gateway.fluidbuddha.com
       - run: npx playwright install --with-deps chromium
       - name: Smoke test
         run: |

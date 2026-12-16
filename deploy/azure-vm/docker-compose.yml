@@ -1,0 +1,44 @@
+# hirebuddha.com on the shared FluidBuddha VM (docs/deployment/README.md).
+#
+# hirebuddha-deploy starts this from /opt/hirebuddha/releases/<sha>/ with
+# /opt/hirebuddha/.env (HB_IMAGE) and /opt/hirebuddha/web.env (runtime
+# settings). On the VM, `hirebuddha compose <args>` runs docker compose with
+# both in place.
+#
+# Nothing is published on the host. FluidBuddha's Caddy (the `edge` container,
+# which owns ports 80 and 443) reaches this container on the shared
+# `edge-sites` network as `hirebuddha-web:3000`, using the site block in
+# /opt/edge-sites/hirebuddha.caddy.
+name: hirebuddha
+
+services:
+  web:
+    image: ${HB_IMAGE:?}
+    restart: unless-stopped
+    env_file:
+      - ${HB_HOME:-/opt/hirebuddha}/web.env
+    networks:
+      edge-sites:
+        aliases: [hirebuddha-web]
+    # The VM has 8 GiB shared with FluidBuddha, whose services are capped at
+    # about 7 GB in total. The site idles at ~120 MB; 512 MB leaves headroom.
+    mem_limit: 512m
+    cpus: 1.0
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/robots.txt"]
+      interval: 15s
+      timeout: 4s
+      start_period: 20s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+networks:
+  edge-sites:
+    name: edge-sites
+    external: true
