@@ -1,6 +1,6 @@
 # One-time change in the fluid-buddha repo: let the edge serve other sites
 
-**Status:** Prepared and tested here, **not yet applied.** I did not change the fluid-buddha repo; you apply this patch there yourself.
+**Status:** ✅ **Applied and live.** Merged as fluid-buddha PR #39 and released on 2 Dec 2026 (`01d1817`). The merged version also validates `/opt/edge-sites/*.caddy` before every FluidBuddha release. A file that fails is moved to `/opt/edge-sites.quarantine/`, and the watchdog e-mails until it is fixed. Re-checked 16 Dec: the edge is on `edge-sites` and reaches `hirebuddha-web:3000`.
 **Patch:** [fluidbuddha-edge.patch](fluidbuddha-edge.patch). It is checked against fluid-buddha `main` at `3a4c694` (`git apply --check` passes).
 
 ## Why it's needed

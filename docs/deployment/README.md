@@ -1,6 +1,8 @@
 # Deploying hirebuddha.com
 
-**Last updated:** 30 November 2026
+**Last updated:** 30 November 2026 (status re-checked 16 December 2026)
+
+> **Just want to know what to do next?** Follow **[STEP-BY-STEP.md](STEP-BY-STEP.md)**. It is the single checklist, with the current status. The rest of this folder explains the design.
 
 hirebuddha.com runs on the **same Azure VM as FluidBuddha** (`vm-fb-prod-01`, `20.219.167.194`, Central India). It is a Docker container next to FluidBuddha's containers, and FluidBuddha's Caddy serves it over HTTPS. This folder covers deploying, operating and maintaining it, both by script and by hand.
 
@@ -68,7 +70,7 @@ Who does each step: **You** = the owner (Azure, GitHub and GoDaddy access), **Sc
 |---|---|---|---|
 | 0 | Prerequisites on the laptop: Docker Desktop running, Azure CLI signed in (`az account show` shows *Pay-As-You-Go*) | You | Both work |
 | 1 | **Merge this branch** (`deploy/azure-vm`) into `main` | You | CI is green |
-| 2 | **FluidBuddha edge change**: apply [fluidbuddha-edge.patch](fluidbuddha-edge.patch) in the fluid-buddha repo, open a PR and merge it after its CI passes, then run its **Release** workflow and approve it ([details](fluidbuddha-edge-change.md)) | You | `docker network inspect edge-sites` on the VM lists `fluidbuddha-edge-1` |
+| 2 | ✅ **Done 2 Dec 2026** (fluid-buddha PR #39, released `01d1817`). It adds a safety check that sets aside any site file that fails validation. **FluidBuddha edge change**: apply [fluidbuddha-edge.patch](fluidbuddha-edge.patch) in the fluid-buddha repo, open a PR and merge it after its CI passes, then run its **Release** workflow and approve it ([details](fluidbuddha-edge-change.md)) | You | `docker network inspect edge-sites` on the VM lists `fluidbuddha-edge-1` |
 | 3 | **SMTP password** for the contact form: turn on Authenticated SMTP for `support@hirebuddha.com` in Microsoft 365, then `az keyvault secret set --vault-name kv-fb-prod-x47mf6 --name HB-SMTP-PASS --value "<password>"`. You can skip this for now; the form then points visitors to contact@ | You | Secret exists |
 | 4 | **Pragya key**: register hirebuddha.com in the FluidBuddha console and put the `fbk_…` key in `deploy/azure-vm/build.env` ([details](pragya-integration.md)). You can skip this for now; Pragya then shows "offline" with contact options | You | Key committed |
 | 5 | **Stage the release** (no traffic yet): `powershell -ExecutionPolicy Bypass -File .\deploy\azure-vm\deploy.ps1` | Script | Ends with `HB_DEPLOY_EXIT=0` and "The edge reaches hirebuddha-web:3000" |
